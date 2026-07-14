@@ -1,4 +1,5 @@
-use std::{thread, time::Duration};
+use std::thread;
+use std::time::{Duration, Instant};
 use crossterm::terminal::{
     Clear,
     EnterAlternateScreen,
@@ -69,7 +70,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
         cols: 20,
         rows: 10,
     };
-//        thread::sleep(Duration::from_secs(10));
 
     let game_settings = Game{
         is_over: false,
@@ -90,6 +90,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     draw_border(&mut stdout, &resolution)?;
 
     while !game_settings.is_over {
+        let prev = snake.coordinates;
+
         match snake.direction {
             Direction::Left => {
                 snake.coordinates.col -= 1;
@@ -104,21 +106,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
                 snake.coordinates.row += 1;
             },
         }
+
+        if check_border(&resolution, snake.coordinates.col, snake.coordinates.row) {
+            break;
+        }
+
         stdout.execute(MoveTo(snake.coordinates.col,snake.coordinates.row))?;
         stdout.execute(Print("@"))?;
 
-        if event::poll(Duration::from_secs(1))? {
-            let event = event::read()?;
-            move_snake(&event, &mut snake);
+        let mut last_event = None;
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(1){
+            if event::poll(Duration::from_millis(10))? {
+                last_event = Some(event::read()?);
+            }
         }
 
+        if let Some(event) = last_event {
+            move_snake(&event, &mut snake);
+        }
+        
+        
         // clear previous snake place
         stdout.execute(MoveTo(snake.coordinates.col,snake.coordinates.row))?;
         stdout.execute(Print(" "))?;
-
     }
 
     revert_screen(&mut stdout)?;
+    println!("Game Over!");
     Ok(())
 }
 
