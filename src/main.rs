@@ -1,3 +1,4 @@
+use rand::RngExt;
 use std::thread;
 use std::time::{Duration, Instant};
 use crossterm::terminal::{
@@ -38,6 +39,12 @@ use crossterm::event;
 struct Resolution {
     cols: u16,
     rows: u16,
+}
+
+#[derive(Debug)]
+struct Food {
+    col: u16,
+    row: u16,
 }
 
 struct Game {
@@ -88,10 +95,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
 
     setup_screen(&mut stdout, &resolution)?;
     draw_border(&mut stdout, &resolution)?;
+    let food = generate_food(&resolution, &snake);
+    stdout.execute(MoveTo(food.col,food.row))?;
+    stdout.execute(Print("o"))?;
 
     while !game_settings.is_over {
-        let prev = snake.coordinates;
-
         match snake.direction {
             Direction::Left => {
                 snake.coordinates.col -= 1;
@@ -204,3 +212,20 @@ fn move_snake(event: &event::Event, snake: &mut Snake){
         }
     }
 }
+
+fn generate_food(resolution: &Resolution, snake: &Snake) -> Food {
+    let mut col = rand::rng().random_range(0..resolution.cols-1);
+    let mut row = rand::rng().random_range(0..resolution.rows-1);
+    loop {
+        if col != snake.coordinates.col || row != snake.coordinates.row {
+            break
+        }
+        col = rand::rng().random_range(0..resolution.cols-1);
+        row = rand::rng().random_range(0..resolution.rows-1);
+    }
+    Food {
+        col: col,
+        row: row,
+    }
+}
+
