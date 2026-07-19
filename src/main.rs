@@ -42,9 +42,16 @@ struct Resolution {
 }
 
 #[derive(Debug)]
-struct Food {
+struct Food { // Maybe fix coordinates (Add structure)
     col: u16,
     row: u16,
+}
+impl Food {
+    fn print(self: &Self, stdout: &mut std::io::Stdout) -> Result<(), Box<dyn std::error::Error>> {
+        stdout.execute(MoveTo(self.col,self.row))?;
+        stdout.execute(Print("o"))?;
+        Ok(())
+    }
 }
 
 struct Game {
@@ -59,15 +66,47 @@ enum Direction {
     Up,
     Down,
 }
-#[derive(Debug)]
+
+#[derive(Debug, Copy, Clone)]
+struct Node {
+    coordinates: Coordinates,
+}
+
+#[derive(Debug, Copy, Clone)]
 struct Coordinates {
     col: u16,
     row: u16,
 }
+
 #[derive(Debug)]
 struct Snake {
     direction: Direction,
-    coordinates: Coordinates,
+    body: Vec<Node>,
+}
+
+impl Snake {
+    fn add_head(self: &mut Self, stdout: &mut std::io::Stdout) -> Result<(), Box<dyn std::error::Error>>{
+        let new_head = &[self.body[0]];
+        self.body.splice(0..0,new_head.iter().cloned());
+        Ok(())
+    }
+
+    fn print(self: &Self, stdout: &mut std::io::Stdout, resolution: &Resolution) -> Result<(), Box<dyn std::error::Error>>{
+        for part in &self.body {
+            stdout.execute(MoveTo(part.coordinates.col,part.coordinates.row))?;
+            stdout.execute(Print("@"))?;
+        }
+        Ok(())
+    }
+    fn remove_tail(self: &mut Self, stdout: &mut std::io::Stdout) -> Result<(), Box<dyn std::error::Error>>{
+        stdout.execute(MoveTo(self.body[self.body.len()-1].coordinates.col,self.body[self.body.len()-1].coordinates.row))?;
+        stdout.execute(Print(" "))?;
+        self.body.pop();
+        Ok(())
+    }
+    fn eaten_food(self: &Self, food: &Food) -> bool {
+        self.body[0].coordinates.col == food.col && self.body[0].coordinates.row == food.row
+    }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>>{
@@ -78,7 +117,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
         rows: 10,
     };
 
-    let game_settings = Game{
+    let mut game_settings = Game{
         is_over: false,
         scores: 0,
     };
@@ -87,44 +126,59 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
 
     let mut snake = Snake {
         direction: Direction::Right, // moves to right by default
-        coordinates: Coordinates {
-            row: 5,
-            col: 5,
-        },
+        body: vec![
+            Node {
+                coordinates: Coordinates {
+                    row: 5,
+                    col: 5,
+                },
+            },
+            Node {
+                coordinates: Coordinates {
+                    row: 5,
+                    col: 4,
+                },
+            },
+            Node {
+                coordinates: Coordinates {
+                    row: 5,
+                    col: 3,
+                },
+            },
+        ],
     };
 
     setup_screen(&mut stdout, &resolution)?;
     draw_border(&mut stdout, &resolution)?;
-    let food = generate_food(&resolution, &snake);
-    stdout.execute(MoveTo(food.col,food.row))?;
-    stdout.execute(Print("o"))?;
+    let mut food = generate_food(&resolution, &snake);
+
+    food.print(&mut stdout);
 
     while !game_settings.is_over {
         match snake.direction {
             Direction::Left => {
-                snake.coordinates.col -= 1;
+                snake.body[0].coordinates.col -= 1;
             },
             Direction::Right => {
-                snake.coordinates.col += 1;
+                snake.body[0].coordinates.col += 1;
             },
             Direction::Up => {
-                snake.coordinates.row -= 1;
+                snake.body[0].coordinates.row -= 1;
             },
             Direction::Down => {
-                snake.coordinates.row += 1;
+                snake.body[0].coordinates.row += 1;
             },
         }
 
-        if check_border(&resolution, snake.coordinates.col, snake.coordinates.row) {
+        if check_border(&resolution, snake.body[0].coordinates.col, snake.body[0].coordinates.row) {
             break;
         }
 
-        stdout.execute(MoveTo(snake.coordinates.col,snake.coordinates.row))?;
-        stdout.execute(Print("@"))?;
+        snake.print(&mut stdout,&resolution);
 
         let mut last_event = None;
         let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(1){
+        while start.elapsed() < Duration::from_millis(500){
             if event::poll(Duration::from_millis(10))? {
                 last_event = Some(event::read()?);
             }
@@ -134,14 +188,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
             move_snake(&event, &mut snake);
         }
         
-        
-        // clear previous snake place
-        stdout.execute(MoveTo(snake.coordinates.col,snake.coordinates.row))?;
-        stdout.execute(Print(" "))?;
+        if !snake.eaten_food(&food) {
+            snake.remove_tail(&mut stdout);
+        } else {
+            game_settings.scores += 1;
+            food = generate_food(&resolution, &snake);
+            food.print(&mut stdout);
+        }
+        snake.add_head(&mut stdout);
     }
 
     revert_screen(&mut stdout)?;
     println!("Game Over!");
+    println!("Your scores: {}", game_settings.scores);
     Ok(())
 }
 
@@ -217,8 +276,8 @@ fn generate_food(resolution: &Resolution, snake: &Snake) -> Food {
     let mut col = rand::rng().random_range(0..resolution.cols-1);
     let mut row = rand::rng().random_range(0..resolution.rows-1);
     loop {
-        if col != snake.coordinates.col || row != snake.coordinates.row {
-            break
+        if collide_snake(col, row, &snake) == false && check_border(resolution, col, row) == false{
+           break
         }
         col = rand::rng().random_range(0..resolution.cols-1);
         row = rand::rng().random_range(0..resolution.rows-1);
@@ -229,3 +288,13 @@ fn generate_food(resolution: &Resolution, snake: &Snake) -> Food {
     }
 }
 
+fn collide_snake(col: u16, row: u16, snake: &Snake) -> bool {
+    let mut is_collide: bool = false;
+    for part in &snake.body {
+        if col == part.coordinates.col && row == part.coordinates.row  {
+            is_collide = true;
+            break;
+        }
+    }
+    return is_collide;
+}
