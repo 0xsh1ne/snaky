@@ -4,7 +4,7 @@ use std::io::{Write, stdout};
 use std::time::{Duration, Instant};
 
 use crossterm::ExecutableCommand;
-use crossterm::cursor::{Hide, MoveTo};
+use crossterm::cursor::{Hide, MoveTo, Show};
 use crossterm::event;
 use crossterm::event::{Event, KeyCode};
 use crossterm::style::{Color, Print, SetBackgroundColor, SetForegroundColor};
@@ -31,6 +31,14 @@ impl Food {
 struct Game {
     is_over: bool,
     scores: u16,
+}
+impl Game {
+    fn over(self: &Self, stdout: &mut std::io::Stdout) -> Result<(), Box<dyn std::error::Error>> {
+        revert_screen(stdout)?;
+        println!("Game Over!");
+        println!("Your scores: {}", self.scores);
+        Ok(())
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -93,7 +101,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut stdout = stdout();
     let resolution = Resolution { cols: 20, rows: 10 };
 
-    let mut game_settings = Game {
+    let mut game = Game {
         is_over: false,
         scores: 0,
     };
@@ -118,7 +126,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     food.print(&mut stdout)?;
 
-    while !game_settings.is_over {
+    while !game.is_over {
         snake.add_head();
 
         match snake.direction {
@@ -155,21 +163,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         if let Some(event) = last_event {
-            move_snake(&event, &mut snake);
+            if !move_snake(&event, &mut snake) {
+                break;
+            }
         }
 
         if !snake.eaten_food(&food) {
             snake.remove_tail(&mut stdout)?;
         } else {
-            game_settings.scores += 1;
+            game.scores += 1;
             food = generate_food(&resolution, &snake);
             food.print(&mut stdout)?;
         }
     }
-
-    revert_screen(&mut stdout)?;
-    println!("Game Over!");
-    println!("Your scores: {}", game_settings.scores);
+    game.over(&mut stdout)?;
     Ok(())
 }
 
@@ -188,6 +195,7 @@ fn setup_screen(
 
 fn revert_screen(stdout: &mut std::io::Stdout) -> Result<(), Box<dyn std::error::Error>> {
     stdout.execute(LeaveAlternateScreen)?;
+    stdout.execute(Show)?;
     stdout.flush()?;
     terminal::disable_raw_mode()?;
     Ok(())
@@ -222,7 +230,7 @@ fn check_border(resolution: &Resolution, current_col: u16, current_row: u16) -> 
     false
 }
 
-fn move_snake(event: &event::Event, snake: &mut Snake) {
+fn move_snake(event: &event::Event, snake: &mut Snake) -> bool {
     if let Event::Key(key_event) = event {
         match key_event.code {
             KeyCode::Up | KeyCode::Char('k') | KeyCode::Char('w') => {
@@ -245,9 +253,13 @@ fn move_snake(event: &event::Event, snake: &mut Snake) {
                     snake.direction = Direction::Right;
                 }
             }
+            KeyCode::Esc => {
+                return false;
+            }
             _ => {}
         }
     }
+    return true;
 }
 
 fn generate_food(resolution: &Resolution, snake: &Snake) -> Food {
