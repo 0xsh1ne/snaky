@@ -29,7 +29,6 @@ impl Food {
 }
 
 struct Game {
-    is_over: bool,
     scores: u16,
 }
 impl Game {
@@ -68,8 +67,8 @@ struct Snake {
 
 impl Snake {
     fn add_head(self: &mut Self) {
-        let new_head = &[self.body[0]];
-        self.body.splice(0..0, new_head.iter().cloned());
+        let new_head = self.body[0];
+        self.body.insert(0, new_head);
     }
 
     fn print(self: &Self, stdout: &mut std::io::Stdout) -> Result<(), Box<dyn std::error::Error>> {
@@ -95,6 +94,17 @@ impl Snake {
         self.body[0].coordinates.col == food.coordinates.col
             && self.body[0].coordinates.row == food.coordinates.row
     }
+    fn collide_body(self: &Self) -> bool {
+        for (i, part) in self.body.iter().enumerate() {
+            if i == 0 {
+                continue
+            }
+            if self.body[0].coordinates.row == part.coordinates.row && self.body[0].coordinates.col == part.coordinates.col {
+                return true;
+            }
+        }
+        false
+    }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -102,7 +112,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let resolution = Resolution { cols: 20, rows: 10 };
 
     let mut game = Game {
-        is_over: false,
         scores: 0,
     };
 
@@ -126,7 +135,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     food.print(&mut stdout)?;
 
-    while !game.is_over {
+    loop {
         snake.add_head();
 
         match snake.direction {
@@ -148,7 +157,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             &resolution,
             snake.body[0].coordinates.col,
             snake.body[0].coordinates.row,
-        ) {
+        ) || snake.collide_body() {
             break;
         }
 
@@ -259,7 +268,7 @@ fn move_snake(event: &event::Event, snake: &mut Snake) -> bool {
             _ => {}
         }
     }
-    return true;
+    true
 }
 
 fn generate_food(resolution: &Resolution, snake: &Snake) -> Food {
