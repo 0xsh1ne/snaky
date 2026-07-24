@@ -28,12 +28,46 @@ impl Food {
     }
 }
 
+struct Terminal {
+    stdout: std::io::Stdout,
+    restored: bool,
+}
+
+impl Terminal {
+    fn new() -> Terminal {
+        Terminal {
+            stdout: stdout(),
+            restored: false,
+        }
+    }
+    fn clear(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        if self.restored {
+            return Ok(());
+        }
+        self.stdout.execute(LeaveAlternateScreen)?;
+        self.stdout.execute(Show)?;
+        self.stdout.flush()?;
+        terminal::disable_raw_mode()?;
+        self.restored = true;
+        Ok(())
+    }
+}
+
+impl Drop for Terminal {
+    fn drop(&mut self) {
+        if let Err(e) = self.clear() {
+            eprintln!("Failed to restore terminal {e}");
+        }
+    }
+}
+
 struct Game {
     scores: u16,
 }
+
 impl Game {
-    fn over(self: &Self, stdout: &mut std::io::Stdout) -> Result<(), Box<dyn std::error::Error>> {
-        revert_screen(stdout)?;
+    fn over(self: &Self, terminal: &mut Terminal) -> Result<(), Box<dyn std::error::Error>> {
+        terminal.clear()?;
         println!("Game Over!");
         println!("Your scores: {}", self.scores);
         Ok(())
@@ -97,9 +131,11 @@ impl Snake {
     fn collide_body(self: &Self) -> bool {
         for (i, part) in self.body.iter().enumerate() {
             if i == 0 {
-                continue
+                continue;
             }
-            if self.body[0].coordinates.row == part.coordinates.row && self.body[0].coordinates.col == part.coordinates.col {
+            if self.body[0].coordinates.row == part.coordinates.row
+                && self.body[0].coordinates.col == part.coordinates.col
+            {
                 return true;
             }
         }
@@ -108,14 +144,12 @@ impl Snake {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut stdout = stdout();
+    let mut terminal = Terminal::new();
     let resolution = Resolution { cols: 20, rows: 10 };
 
-    let mut game = Game {
-        scores: 0,
-    };
+    let mut game = Game { scores: 0 };
 
-    stdout.execute(Hide)?;
+    terminal.stdout.execute(Hide)?;
 
     let mut snake = Snake {
         direction: Direction::Right, // moves to right by default
@@ -129,11 +163,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ],
     };
 
-    setup_screen(&mut stdout, &resolution)?;
-    draw_border(&mut stdout, &resolution)?;
+    setup_screen(&mut terminal.stdout, &resolution)?;
+    draw_border(&mut terminal.stdout, &resolution)?;
     let mut food = generate_food(&resolution, &snake);
 
-    food.print(&mut stdout)?;
+    food.print(&mut terminal.stdout)?;
 
     loop {
         snake.add_head();
@@ -157,11 +191,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             &resolution,
             snake.body[0].coordinates.col,
             snake.body[0].coordinates.row,
-        ) || snake.collide_body() {
+        ) || snake.collide_body()
+        {
             break;
         }
 
-        snake.print(&mut stdout)?;
+        snake.print(&mut terminal.stdout)?;
 
         let mut last_event = None;
         let start = Instant::now();
@@ -178,14 +213,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         if !snake.eaten_food(&food) {
-            snake.remove_tail(&mut stdout)?;
+            snake.remove_tail(&mut terminal.stdout)?;
         } else {
             game.scores += 1;
             food = generate_food(&resolution, &snake);
-            food.print(&mut stdout)?;
+            food.print(&mut terminal.stdout)?;
         }
     }
-    game.over(&mut stdout)?;
+    game.over(&mut terminal)?;
     Ok(())
 }
 
@@ -199,14 +234,6 @@ fn setup_screen(
     stdout.execute(SetSize(resolution.cols, resolution.rows))?;
     stdout.execute(SetBackgroundColor(Color::Yellow))?;
     stdout.execute(SetForegroundColor(Color::Red))?;
-    Ok(())
-}
-
-fn revert_screen(stdout: &mut std::io::Stdout) -> Result<(), Box<dyn std::error::Error>> {
-    stdout.execute(LeaveAlternateScreen)?;
-    stdout.execute(Show)?;
-    stdout.flush()?;
-    terminal::disable_raw_mode()?;
     Ok(())
 }
 
