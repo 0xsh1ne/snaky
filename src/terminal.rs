@@ -1,9 +1,7 @@
-use crate::check_border;
 use crossterm::ExecutableCommand;
-use crossterm::cursor::{Hide, MoveTo, Show};
-use crossterm::style::{Color, Print, SetBackgroundColor, SetForegroundColor};
+use crossterm::cursor::{Hide, Show};
 use crossterm::terminal as ct_terminal;
-use crossterm::terminal::{Clear, EnterAlternateScreen, LeaveAlternateScreen, SetSize};
+use crossterm::terminal::{Clear, EnterAlternateScreen, LeaveAlternateScreen};
 use std::io::{Write, stdout};
 
 pub struct Terminal {
@@ -41,24 +39,6 @@ impl Terminal {
         self.stdout.execute(Clear(ct_terminal::ClearType::All))?;
         ct_terminal::enable_raw_mode()?;
         self.stdout.execute(EnterAlternateScreen)?;
-        self.stdout
-            .execute(SetSize(self.resolution.cols, self.resolution.rows))?;
-        self.stdout.execute(SetBackgroundColor(Color::Yellow))?;
-        self.stdout.execute(SetForegroundColor(Color::Red))?;
-        Ok(())
-    }
-    pub fn draw_border(&mut self) -> Result<(), Box<dyn std::error::Error>> {
-        self.stdout.execute(MoveTo(0, 0))?; // col, row
-        for i in 0..self.resolution.cols {
-            for j in 0..self.resolution.rows {
-                self.stdout.execute(MoveTo(i, j))?;
-                if check_border(&self.resolution, i, j) {
-                    self.stdout.execute(Print("#"))?;
-                } else {
-                    self.stdout.execute(Print(" "))?;
-                }
-            }
-        }
         Ok(())
     }
 }

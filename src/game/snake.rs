@@ -1,5 +1,5 @@
-use crate::Coordinates;
 use crate::game::food::Food;
+use crate::position::Position;
 use crossterm::ExecutableCommand;
 use crossterm::cursor::MoveTo;
 use crossterm::style::Print;
@@ -19,7 +19,7 @@ pub struct Snake {
 
 #[derive(Debug, Copy, Clone)]
 pub struct Node {
-    pub coordinates: Coordinates,
+    pub position: Position,
 }
 
 impl Snake {
@@ -33,7 +33,7 @@ impl Snake {
         stdout: &mut std::io::Stdout,
     ) -> Result<(), Box<dyn std::error::Error>> {
         for part in &self.body {
-            stdout.execute(MoveTo(part.coordinates.col, part.coordinates.row))?;
+            stdout.execute(MoveTo(part.position.col, part.position.row))?;
             stdout.execute(Print("@"))?;
         }
         Ok(())
@@ -43,24 +43,24 @@ impl Snake {
         stdout: &mut std::io::Stdout,
     ) -> Result<(), Box<dyn std::error::Error>> {
         stdout.execute(MoveTo(
-            self.body[self.body.len() - 1].coordinates.col,
-            self.body[self.body.len() - 1].coordinates.row,
+            self.body[self.body.len() - 1].position.col,
+            self.body[self.body.len() - 1].position.row,
         ))?;
         stdout.execute(Print(" "))?;
         self.body.pop();
         Ok(())
     }
     pub fn eaten_food(self: &Self, food: &Food) -> bool {
-        self.body[0].coordinates.col == food.coordinates.col
-            && self.body[0].coordinates.row == food.coordinates.row
+        self.body[0].position.col == food.position.col
+            && self.body[0].position.row == food.position.row
     }
-    pub fn collide_body(self: &Self) -> bool {
+    pub fn collide_with_body(self: &Self) -> bool {
         for (i, part) in self.body.iter().enumerate() {
             if i == 0 {
                 continue;
             }
-            if self.body[0].coordinates.row == part.coordinates.row
-                && self.body[0].coordinates.col == part.coordinates.col
+            if self.body[0].position.row == part.position.row
+                && self.body[0].position.col == part.position.col
             {
                 return true;
             }
